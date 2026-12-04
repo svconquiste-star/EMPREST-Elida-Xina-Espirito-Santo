@@ -12,6 +12,7 @@ const outfit = Outfit({
 const merriweather = Merriweather({
   subsets: ['latin'],
   weight: ['700'],
+  style: ['normal', 'italic'],
   variable: '--font-serif',
   display: 'swap',
 });

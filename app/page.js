@@ -4,33 +4,54 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTracking } from '../hooks/useTracking';
 import { useWhatsApp } from '../context/WhatsAppContext';
 import { validatePhone, formatPhoneDisplay } from '../lib/phoneValidator';
+import { PERFIS, MOTIVOS, MOTIVO_OUTROS, getPerfil } from '../lib/perfis';
+
+const NOME_EMPRESA = 'XINA-ESPIRITO-SANTO';
+const MAX_MOTIVO_OUTROS = 200;
+
+const parseDigits = (value) => {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits ? Number(digits) : 0;
+};
+
+const formatMilhar = (value) => {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 12);
+  return digits ? Number(digits).toLocaleString('pt-BR') : '';
+};
+
+const inputClass = (error) => `input ${error ? 'input-error' : ''}`;
+
+function Field({ id, label, error, children }) {
+  return (
+    <div className="form-group">
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      {children}
+      {error && <span className="error-message">{error}</span>}
+    </div>
+  );
+}
 
 export default function Page() {
   const tracking = useTracking();
   const { buildLink } = useWhatsApp();
 
-  const nomeEmpresa = 'XINA-ESPIRITO-SANTO'; // Fixo e oculto
+  const [currentStep, setCurrentStep] = useState(1);
+  const [errors, setErrors] = useState({});
+  const [rejected, setRejected] = useState(false);
 
-  // Step 1: Dados Básicos
   const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');
   const [email, setEmail] = useState('');
   const [cidade, setCidade] = useState('');
 
-  // Step 2: Qualificação PJ
-  const [cargo, setCargo] = useState('');
-  const [tipoVinculo, setTipoVinculo] = useState('CLT');
-  const [rendaMensal, setRendaMensal] = useState('');
   const [valorDesejado, setValorDesejado] = useState('');
-  const [nomeEmpresa2, setNomeEmpresa2] = useState('');
-  const [motivo, setMotivo] = useState('');
+  const [rendaMensal, setRendaMensal] = useState('');
+  const [perfilValue, setPerfilValue] = useState('');
+  const [motivoSelect, setMotivoSelect] = useState('');
+  const [motivoOutros, setMotivoOutros] = useState('');
 
-  // UI State
-  const [currentStep, setCurrentStep] = useState(1);
-  const [errors, setErrors] = useState({});
-  const [cltRejected, setCltRejected] = useState(false);
-
-  // Validações Step 1
   const phoneDigits = useMemo(() => String(telefone || '').replace(/\D/g, ''), [telefone]);
   const phoneResult = useMemo(() => validatePhone(phoneDigits), [phoneDigits]);
   const phoneDisplay = useMemo(() => (phoneDigits ? formatPhoneDisplay(phoneDigits) : ''), [phoneDigits]);
@@ -40,36 +61,22 @@ export default function Page() {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   }, [email]);
 
-  // Validações Step 2
-  const rendaMensalNum = useMemo(() => {
-    try {
-      return rendaMensal ? parseFloat(rendaMensal.replace(/[^0-9.-]/g, '')) : 0;
-    } catch {
-      return 0;
-    }
-  }, [rendaMensal]);
+  const perfil = getPerfil(perfilValue);
+  const valorNum = parseDigits(valorDesejado);
+  const rendaNum = parseDigits(rendaMensal);
+  const motivoFinal =
+    motivoSelect === MOTIVO_OUTROS ? `${MOTIVO_OUTROS}: ${motivoOutros.trim()}` : motivoSelect;
 
-  const valorDesejadoNum = useMemo(() => {
-    try {
-      return valorDesejado ? parseFloat(valorDesejado.replace(/[^0-9.-]/g, '')) : 0;
-    } catch {
-      return 0;
-    }
-  }, [valorDesejado]);
-
-  const canSubmitStep1 = Boolean(
-    nome.trim().length > 1 &&
-    phoneResult.valid &&
-    emailValid &&
-    cidade.trim().length > 1
+  const step1Valid = Boolean(
+    nome.trim().length > 1 && phoneResult.valid && emailValid && cidade.trim().length > 1
   );
 
-  const canSubmitStep2 = Boolean(
-    cargo.trim().length > 1 &&
-    rendaMensalNum > 0 &&
-    valorDesejadoNum > 0 &&
-    motivo.trim().length > 1 &&
-    (tipoVinculo === 'CLT' || (tipoVinculo === 'PJ' && nomeEmpresa2.trim().length > 1))
+  const step2Valid = Boolean(
+    perfil &&
+    valorNum > 0 &&
+    rendaNum > 0 &&
+    motivoSelect &&
+    (motivoSelect !== MOTIVO_OUTROS || motivoOutros.trim().length > 0)
   );
 
   useEffect(() => {
@@ -93,19 +100,19 @@ export default function Page() {
   };
 
   const handleStep2Back = () => {
+    setErrors({});
     setCurrentStep(1);
-    // Dados são preservados
   };
 
   const handleStep2Submit = () => {
     const newErrors = {};
-    if (!cargo.trim()) newErrors.cargo = 'Cargo/Função é obrigatório';
-    if (rendaMensalNum <= 0) newErrors.rendaMensal = 'Renda mensal deve ser maior que zero';
-    if (valorDesejadoNum <= 0) newErrors.valorDesejado = 'Valor desejado deve ser maior que zero';
-    if (tipoVinculo === 'PJ' && !nomeEmpresa2.trim()) {
-      newErrors.nomeEmpresa2 = 'Nome da empresa é obrigatório para PJ';
+    if (!perfil) newErrors.perfil = 'Selecione uma opção';
+    if (valorNum <= 0) newErrors.valorDesejado = 'Informe o valor desejado';
+    if (rendaNum <= 0) newErrors.rendaMensal = 'Informe sua renda mensal';
+    if (!motivoSelect) newErrors.motivo = 'Selecione o motivo';
+    if (motivoSelect === MOTIVO_OUTROS && !motivoOutros.trim()) {
+      newErrors.motivoOutros = 'Descreva o motivo';
     }
-    if (!motivo.trim()) newErrors.motivo = 'Motivo é obrigatório';
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -115,49 +122,46 @@ export default function Page() {
     setErrors({});
 
     const contactBase = {
-      motivo: motivo.trim(),
-      nomeEmpresa: nomeEmpresa.trim(),
+      nomeEmpresa: NOME_EMPRESA,
       nome: nome.trim(),
-      cargo: cargo.trim(),
-      tipoVinculo,
+      cargo: perfil.label,
+      tipoVinculo: perfil.vinculo,
       telefone: phoneDigits,
       email: email.trim() || undefined,
       cidade: cidade.trim(),
-      rendaMensal: String(rendaMensalNum),
-      valorDesejado: String(valorDesejadoNum),
-      nomeEmpresa2: tipoVinculo === 'PJ' ? nomeEmpresa2.trim() : '',
+      rendaMensal: String(rendaNum),
+      valorDesejado: String(valorNum),
+      nomeEmpresa2: '',
+      motivo: motivoFinal,
     };
 
-    // ❌ CLT: Bloquear e salvar apenas para controle interno
-    if (tipoVinculo === 'CLT') {
+    if (!perfil.whatsapp) {
       saveContactAsync(contactBase);
-      setCltRejected(true);
+      setRejected(true);
       return;
     }
 
-    // ✅ PJ: Fluxo normal
     const link = buildLink({
       nome: nome.trim(),
-      cargo: cargo.trim(),
-      tipoVinculo,
       cidade: cidade.trim(),
       telefone: phoneDisplay || phoneDigits,
-      rendaMensal: rendaMensalNum,
-      valorDesejado: valorDesejadoNum,
-      nomeEmpresa2: nomeEmpresa2.trim(),
-      motivo: motivo.trim(),
+      valorDesejado: valorNum,
+      rendaMensal: rendaNum,
+      perfil: perfil.label,
+      motivo: motivoFinal,
     });
 
     window.open(link, '_blank', 'noopener,noreferrer');
 
-    tracking.trackContact({
-      nome: nome.trim(),
-      telefone: phoneDigits,
-      email: email.trim() || undefined,
-      cidade: cidade.trim(),
-      tipoVinculo,
-      valorDesejado: valorDesejadoNum,
-    });
+    if (perfil.pixel) {
+      tracking.trackContact({
+        nome: nome.trim(),
+        telefone: phoneDigits,
+        email: email.trim() || undefined,
+        cidade: cidade.trim(),
+        valorDesejado: valorNum,
+      });
+    }
 
     saveContactAsync({ ...contactBase, whatsappLink: link });
   };
@@ -181,252 +185,250 @@ export default function Page() {
 
   return (
     <main className="container">
-      <section className="card">
-        <div className="badge">
-          <i className="fa-solid fa-lock" style={{ color: 'var(--gold)' }}></i>
-          Atendimento rápido e seguro
-        </div>
-        <h1 className="h1">Fale com um especialista agora no WhatsApp</h1>
-        <p className="subtitle">Preencha seus dados e receba uma resposta rápida, com atendimento humano e sigiloso.</p>
+      <div className="split">
+        <section className="hero">
+          <div className="badge">
+            <i className="fa-solid fa-lock" style={{ color: 'var(--gold)' }}></i>
+            Atendimento rápido e seguro
+          </div>
+          <h1 className="h1">
+            Fale com um <em>especialista</em> agora no WhatsApp
+          </h1>
+          <p className="subtitle hero-md">
+            Preencha seus dados e receba uma orientação personalizada, com atendimento humano e sigiloso.
+          </p>
+          <ul className="chips hero-md">
+            <li className="chip">Atendimento humano</li>
+            <li className="chip">Retorno rápido</li>
+            <li className="chip">Sem compromisso</li>
+          </ul>
+          <ol className="pillars hero-md">
+            <li className="pillar">
+              <span className="pillar-n">01</span>
+              <strong>Preencha</strong>
+              <span>Conte rapidamente sobre você.</span>
+            </li>
+            <li className="pillar">
+              <span className="pillar-n">02</span>
+              <strong>Converse</strong>
+              <span>Fale com um especialista no WhatsApp.</span>
+            </li>
+            <li className="pillar">
+              <span className="pillar-n">03</span>
+              <strong>Avance</strong>
+              <span>Receba a orientação para o seu caso.</span>
+            </li>
+          </ol>
+        </section>
 
-        <div className="form" role="form" aria-label="Formulário de contato">
-          {currentStep === 1 && (
-            <>
-              {/* STEP 1: DADOS BÁSICOS */}
-              <div className="form-group">
-                <label className="label" htmlFor="nome">
-                  Nome *
-                </label>
-                <input
-                  id="nome"
-                  className={`input ${errors.nome ? 'input-error' : ''}`}
-                  value={nome}
-                  onChange={(e) => setNome(e.target.value)}
-                  placeholder="Seu nome completo"
-                  autoComplete="name"
-                />
-                {errors.nome && <span className="error-message">{errors.nome}</span>}
-              </div>
+        <section className="card">
+          <div className="card-strip" aria-hidden="true"></div>
+          <div className="card-kicker">
+            <span className="pulse-dot" aria-hidden="true"></span>
+            Atendimento humano via WhatsApp
+          </div>
+          <p className="card-eyebrow">Vamos conversar</p>
+          <h2 className="card-title">Receba uma orientação personalizada</h2>
 
-              <div className="form-group">
-                <label className="label" htmlFor="telefone">
-                  Telefone *
-                </label>
-                <input
-                  id="telefone"
-                  className={`input ${errors.telefone ? 'input-error' : ''}`}
-                  value={telefone}
-                  onChange={(e) => setTelefone(e.target.value)}
-                  placeholder="DD + número (ex: 31987654321)"
-                  autoComplete="tel"
-                  inputMode="numeric"
-                />
-                {errors.telefone && <span className="error-message">{errors.telefone}</span>}
-                {phoneResult.valid && phoneDisplay && (
-                  <span className="trust-text">
-                    <i className="fa-solid fa-circle-check" style={{ color: 'var(--brand)' }}></i> {phoneDisplay}
-                  </span>
-                )}
-              </div>
-
-              <div className="form-group">
-                <label className="label" htmlFor="email">
-                  Email (opcional)
-                </label>
-                <input
-                  id="email"
-                  className={`input ${errors.email ? 'input-error' : ''}`}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="seu@email.com"
-                  autoComplete="email"
-                  type="email"
-                />
-                {errors.email && <span className="error-message">{errors.email}</span>}
-              </div>
-
-              <div className="form-group">
-                <label className="label" htmlFor="cidade">
-                  Cidade *
-                </label>
-                <input
-                  id="cidade"
-                  className={`input ${errors.cidade ? 'input-error' : ''}`}
-                  value={cidade}
-                  onChange={(e) => setCidade(e.target.value)}
-                  placeholder="Ex: Belo Horizonte"
-                  autoComplete="address-level2"
-                />
-                {errors.cidade && <span className="error-message">{errors.cidade}</span>}
-              </div>
-
-              <div className="cta">
-                <button
-                  className="btn-whatsapp"
-                  type="button"
-                  onClick={handleStep1Next}
-                  disabled={!canSubmitStep1}
-                >
-                  Próximo passo
-                </button>
-                <div className="trust">
-                  <i className="fa-solid fa-lock" style={{ color: 'var(--gold)', fontSize: '11px' }}></i>
-                  Seus dados são protegidos e usados apenas para contato e atendimento.
-                </div>
-              </div>
-            </>
-          )}
-
-          {currentStep === 2 && cltRejected && (
-            <div className="reject-message">
-              <i className="fa-solid fa-circle-info" style={{ color: 'var(--brand)', fontSize: '28px' }}></i>
-              <p className="reject-title">No momento, atendemos apenas autônomos e empresas (PJ)</p>
-              <p className="subtitle">
-                Assim que abrirmos vagas para quem trabalha de carteira assinada (CLT), avisaremos por aqui. Obrigado pelo interesse!
-              </p>
+          {!rejected && (
+            <div className="progress" aria-label={`Etapa ${currentStep} de 2`}>
+              <span className={`progress-seg ${currentStep >= 1 ? 'on' : ''}`}></span>
+              <span className={`progress-seg ${currentStep >= 2 ? 'on' : ''}`}></span>
             </div>
           )}
 
-          {currentStep === 2 && !cltRejected && (
-            <>
-              {/* STEP 2: QUALIFICAÇÃO */}
-              <div className="form-group">
-                <label className="label" htmlFor="cargo">
-                  Cargo/Função/Ocupação *
-                </label>
-                <input
-                  id="cargo"
-                  className={`input ${errors.cargo ? 'input-error' : ''}`}
-                  value={cargo}
-                  onChange={(e) => setCargo(e.target.value)}
-                  placeholder="Ex: Barbeiro, Eletricista, Vendedor"
-                  autoComplete="off"
-                />
-                {errors.cargo && <span className="error-message">{errors.cargo}</span>}
-              </div>
-
-              <div className="form-group">
-                <label className="label">Como você trabalha? *</label>
-                <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', gap: '6px' }}>
-                    <input
-                      type="radio"
-                      name="tipoVinculo"
-                      value="CLT"
-                      checked={tipoVinculo === 'CLT'}
-                      onChange={(e) => setTipoVinculo(e.target.value)}
-                      style={{ cursor: 'pointer' }}
-                    />
-                    CLT (carteira assinada)
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', gap: '6px' }}>
-                    <input
-                      type="radio"
-                      name="tipoVinculo"
-                      value="PJ"
-                      checked={tipoVinculo === 'PJ'}
-                      onChange={(e) => setTipoVinculo(e.target.value)}
-                      style={{ cursor: 'pointer' }}
-                    />
-                    PJ (Autônomo/Empresário)
-                  </label>
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label className="label" htmlFor="rendaMensal">
-                  Renda Mensal *
-                </label>
-                <input
-                  id="rendaMensal"
-                  className={`input ${errors.rendaMensal ? 'input-error' : ''}`}
-                  value={rendaMensal}
-                  onChange={(e) => setRendaMensal(e.target.value)}
-                  placeholder="Ex: 5000,00"
-                  type="number"
-                  inputMode="decimal"
-                />
-                {errors.rendaMensal && <span className="error-message">{errors.rendaMensal}</span>}
-              </div>
-
-              <div className="form-group">
-                <label className="label" htmlFor="valorDesejado">
-                  Valor desejado *
-                </label>
-                <input
-                  id="valorDesejado"
-                  className={`input ${errors.valorDesejado ? 'input-error' : ''}`}
-                  value={valorDesejado}
-                  onChange={(e) => setValorDesejado(e.target.value)}
-                  placeholder="Ex: 50000,00"
-                  type="number"
-                  inputMode="decimal"
-                />
-                {errors.valorDesejado && <span className="error-message">{errors.valorDesejado}</span>}
-              </div>
-
-              {tipoVinculo === 'PJ' && (
-                <div className="form-group">
-                  <label className="label" htmlFor="nomeEmpresa2">
-                    Nome da Empresa *
-                  </label>
+          <div className="form" role="form" aria-label="Formulário de contato">
+            {currentStep === 1 && (
+              <>
+                <Field id="nome" label="Qual seu nome?" error={errors.nome}>
                   <input
-                    id="nomeEmpresa2"
-                    className={`input ${errors.nomeEmpresa2 ? 'input-error' : ''}`}
-                    value={nomeEmpresa2}
-                    onChange={(e) => setNomeEmpresa2(e.target.value)}
-                    placeholder="Nome da sua empresa"
-                    autoComplete="off"
+                    id="nome"
+                    className={inputClass(errors.nome)}
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    placeholder="Seu nome completo"
+                    autoComplete="name"
                   />
-                  {errors.nomeEmpresa2 && <span className="error-message">{errors.nomeEmpresa2}</span>}
+                </Field>
+
+                <div className="fields-row">
+                  <Field id="telefone" label="Qual seu WhatsApp?" error={errors.telefone}>
+                    <input
+                      id="telefone"
+                      className={inputClass(errors.telefone)}
+                      value={telefone}
+                      onChange={(e) => setTelefone(e.target.value)}
+                      placeholder="DD + número (ex: 31987654321)"
+                      autoComplete="tel"
+                      inputMode="numeric"
+                    />
+                    {phoneResult.valid && phoneDisplay && (
+                      <span className="trust-text">
+                        <i className="fa-solid fa-circle-check"></i> {phoneDisplay}
+                      </span>
+                    )}
+                  </Field>
+
+                  <Field id="cidade" label="De qual cidade?" error={errors.cidade}>
+                    <input
+                      id="cidade"
+                      className={inputClass(errors.cidade)}
+                      value={cidade}
+                      onChange={(e) => setCidade(e.target.value)}
+                      placeholder="Ex: Belo Horizonte"
+                      autoComplete="address-level2"
+                    />
+                  </Field>
                 </div>
-              )}
 
-              <div className="form-group">
-                <label className="label" htmlFor="motivo">
-                  Motivo *
-                </label>
-                <input
-                  id="motivo"
-                  className={`input ${errors.motivo ? 'input-error' : ''}`}
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  placeholder="Ex: Reformar a Loja"
-                  autoComplete="off"
-                />
-                {errors.motivo && <span className="error-message">{errors.motivo}</span>}
-              </div>
+                <Field id="email" label="E-mail (opcional)" error={errors.email}>
+                  <input
+                    id="email"
+                    className={inputClass(errors.email)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="seu@email.com"
+                    autoComplete="email"
+                    type="email"
+                  />
+                </Field>
 
-              <div className="cta">
-                <div style={{ display: 'flex', gap: '10px' }}>
+                <div className="cta">
                   <button
                     className="btn-whatsapp"
                     type="button"
-                    onClick={handleStep2Back}
-                    style={{ flex: 1, backgroundColor: 'var(--border)', color: 'var(--text)' }}
+                    onClick={handleStep1Next}
+                    disabled={!step1Valid}
                   >
-                    ← Voltar
+                    Próximo passo
                   </button>
-                  <button
-                    className="btn-whatsapp"
-                    type="button"
-                    onClick={handleStep2Submit}
-                    disabled={!canSubmitStep2}
-                    style={{ flex: 2 }}
-                  >
-                    <i className="fa-brands fa-whatsapp"></i>
-                    CHAMAR NO WHATSAPP
-                  </button>
+                  <div className="trust">
+                    <i className="fa-solid fa-lock"></i>
+                    Seus dados são protegidos e usados apenas para contato e atendimento.
+                  </div>
                 </div>
-                <div className="trust">
-                  <i className="fa-solid fa-lock" style={{ color: 'var(--gold)', fontSize: '11px' }}></i>
-                  Seus dados são protegidos e usados apenas para contato e atendimento.
-                </div>
+              </>
+            )}
+
+            {currentStep === 2 && rejected && (
+              <div className="reject-message">
+                <i className="fa-solid fa-circle-info"></i>
+                <p className="reject-title">
+                  No momento, não estamos atendendo quem trabalha de carteira assinada (CLT).
+                </p>
+                <p className="subtitle">Assim que abrirmos vagas para o seu perfil, avisaremos por aqui.</p>
               </div>
-            </>
-          )}
-        </div>
-      </section>
+            )}
+
+            {currentStep === 2 && !rejected && (
+              <>
+                <div className="fields-row">
+                  <Field id="valorDesejado" label="Qual valor você deseja?" error={errors.valorDesejado}>
+                    <input
+                      id="valorDesejado"
+                      className={inputClass(errors.valorDesejado)}
+                      value={valorDesejado}
+                      onChange={(e) => setValorDesejado(formatMilhar(e.target.value))}
+                      placeholder="Ex: 50.000"
+                      inputMode="numeric"
+                      aria-label="Valor desejado"
+                    />
+                  </Field>
+
+                  <Field id="rendaMensal" label="Qual sua renda mensal?" error={errors.rendaMensal}>
+                    <input
+                      id="rendaMensal"
+                      className={inputClass(errors.rendaMensal)}
+                      value={rendaMensal}
+                      onChange={(e) => setRendaMensal(formatMilhar(e.target.value))}
+                      placeholder="Ex: 5.000"
+                      inputMode="numeric"
+                    />
+                  </Field>
+                </div>
+
+                <fieldset className="form-group fieldset">
+                  <legend className="label">Você é:</legend>
+                  <div className="options">
+                    {PERFIS.map((p) => (
+                      <label
+                        key={p.value}
+                        className={`option ${perfilValue === p.value ? 'option-on' : ''}`}
+                      >
+                        <input
+                          type="radio"
+                          name="perfil"
+                          value={p.value}
+                          checked={perfilValue === p.value}
+                          onChange={(e) => setPerfilValue(e.target.value)}
+                        />
+                        <span>{p.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {errors.perfil && <span className="error-message">{errors.perfil}</span>}
+                </fieldset>
+
+                <Field id="motivo" label="Qual o motivo do valor?" error={errors.motivo}>
+                  <select
+                    id="motivo"
+                    className={`input select ${errors.motivo ? 'input-error' : ''}`}
+                    value={motivoSelect}
+                    onChange={(e) => setMotivoSelect(e.target.value)}
+                  >
+                    <option value="" disabled>
+                      Selecione uma opção
+                    </option>
+                    {MOTIVOS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                {motivoSelect === MOTIVO_OUTROS && (
+                  <Field id="motivoOutros" label="Descreva o motivo" error={errors.motivoOutros}>
+                    <input
+                      id="motivoOutros"
+                      className={inputClass(errors.motivoOutros)}
+                      value={motivoOutros}
+                      onChange={(e) => setMotivoOutros(e.target.value.slice(0, MAX_MOTIVO_OUTROS))}
+                      placeholder="Conte o motivo"
+                      maxLength={MAX_MOTIVO_OUTROS}
+                      autoComplete="off"
+                    />
+                    <span className="counter">
+                      {motivoOutros.length}/{MAX_MOTIVO_OUTROS}
+                    </span>
+                  </Field>
+                )}
+
+                <div className="cta">
+                  <div className="cta-row">
+                    <button className="btn-secondary" type="button" onClick={handleStep2Back}>
+                      ← Voltar
+                    </button>
+                    <button
+                      className="btn-whatsapp"
+                      type="button"
+                      onClick={handleStep2Submit}
+                      disabled={!step2Valid}
+                    >
+                      <i className="fa-brands fa-whatsapp"></i>
+                      CHAMAR NO WHATSAPP
+                    </button>
+                  </div>
+                  <div className="trust">
+                    <i className="fa-solid fa-lock"></i>
+                    Seus dados são protegidos e usados apenas para contato e atendimento.
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      </div>
 
       <footer className="footer">
         © {new Date().getFullYear()} Atendimento via WhatsApp. Todos os direitos reservados.
